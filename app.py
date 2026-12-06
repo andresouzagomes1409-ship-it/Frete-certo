@@ -24,6 +24,8 @@ with db() as c:
     CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,kind TEXT NOT NULL,data TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS idx_records_owner ON records(user_id,kind,created);
     CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,count INTEGER NOT NULL,window INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS route_queries(created INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_route_queries_created ON route_queries(created);
     CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,user_id TEXT,action TEXT,created INTEGER NOT NULL);''')
 
 def now():return int(time.time())
@@ -163,10 +165,22 @@ def delete(req:Request,kind:str,rid:str):
     return {'ok':True}
 @app.post('/api/calculate/{kind}')
 def calc(req:Request,kind:str,a:dict):user(req);return serial(calculate(kind,a))
+# Reserve each outbound request, including failed attempts, before contacting Google.
+# A rolling 32-day window covers every calendar billing month.
+def reserve_route_query():
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        cutoff = now() - 32 * 86400
+        c.execute('DELETE FROM route_queries WHERE created < ?', (cutoff,))
+        count = c.execute('SELECT COUNT(*) FROM route_queries').fetchone()[0]
+        if count >= 9000:
+            raise HTTPException(429, 'Limite gratuito de rotas atingido. Abra a rota no Google Maps e informe os km.')
+        c.execute('INSERT INTO route_queries(created) VALUES (?)', (now(),))
+
 @app.post('/api/maps')
 def maps(req:Request,a:dict):
     user(req);rate(req,'maps',60);key=os.getenv('GOOGLE_MAPS_API_KEY')
-    if not key:raise HTTPException(503,'API de mapas não configurada. Informe a distância manualmente.')
+    if not key:raise HTTPException(503,'Importação automática pendente de ativação. Toque em “Abrir rota no Google Maps” e informe os km.')
     def waypoint(value):
         s=str(value or '').strip();m=re.fullmatch(r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)',s)
         if s.startswith('https://'):
@@ -181,6 +195,7 @@ def maps(req:Request,a:dict):
         if not s:raise HTTPException(400,'Informe origem e destino.')
         return {'address':s}
     payload={'origin':waypoint(a.get('origem')),'destination':waypoint(a.get('destino')),'travelMode':'DRIVE','routingPreference':'TRAFFIC_UNAWARE','regionCode':'BR','languageCode':'pt-BR'}
+    reserve_route_query()
     try:
         r=urllib.request.Request('https://routes.googleapis.com/directions/v2:computeRoutes',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':'routes.distanceMeters,routes.duration'},method='POST')
         with urllib.request.urlopen(r,timeout=15) as f:route=json.load(f)['routes'][0]
