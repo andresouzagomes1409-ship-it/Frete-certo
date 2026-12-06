@@ -206,12 +206,12 @@ def antt(req:Request):
     user(req);return {'status':'indisponivel','fonte':'https://calculadorafrete.antt.gov.br/','metodologia':'https://www.gov.br/antt/pt-br/assuntos/cargas/politica-nacional-de-pisos-minimos-de-frete/como-calcular','message':'Não há integração validada com coeficientes oficiais vigentes. Consulte a calculadora oficial.'}
 @app.get('/api/export')
 def export(req:Request,format:str='csv'):
-    data=records(user(req)['id'],'historico');fields=['data','cliente','origem','destino','veiculo','produto','status','frete','custo','lucro','margem','km'];rows=[]
+    data=records(user(req)['id'],'historico');fields=['data','cliente','origem','destino','veiculo','status','frete','custo','lucro','margem','km'];rows=[]
     def safe(v):
         if isinstance(v,str) and v.startswith(('=','+','-','@','\t','\r')):return "'"+v
         return v
     for r in data:
-        a=r.get('entrada',{});v=r.get('resultado',{});rows.append([datetime.datetime.fromtimestamp(r['created']).isoformat(timespec='minutes'),r.get('cliente',''),a.get('origem',''),a.get('destino',''),r.get('veiculo',''),a.get('produto',''),r.get('status',''),v.get('receita_bruta',v.get('frete_total','')),v.get('custo_total',''),v.get('lucro',''),v.get('margem_real',''),v.get('km_total','')])
+        a=r.get('entrada',{});v=r.get('resultado',{});rows.append([datetime.datetime.fromtimestamp(r['created']).isoformat(timespec='minutes'),r.get('cliente',''),a.get('origem',''),a.get('destino',''),r.get('veiculo',''),r.get('status',''),v.get('receita_bruta',v.get('frete_total','')),v.get('custo_total',''),v.get('lucro',''),v.get('margem_real',''),v.get('km_total','')])
     if format=='xlsx':
         from openpyxl import Workbook
         w=Workbook();s=w.active;s.title='Histórico';s.append(fields)
@@ -222,7 +222,7 @@ def export(req:Request,format:str='csv'):
         from reportlab.lib.styles import getSampleStyleSheet
         from reportlab.lib.pagesizes import A4,landscape
         from xml.sax.saxutils import escape
-        buf=io.BytesIO();style=getSampleStyleSheet();doc=SimpleDocTemplate(buf,pagesize=landscape(A4));items=[Paragraph('FRETE CERTO | Histórico',style['Title']),Spacer(1,12)];selected=[0,1,2,3,6,7,8,9,11];table=[[fields[i] for i in selected]]+[[Paragraph(escape(str(row[i] or '')),style['Normal']) for i in selected] for row in rows];items.append(Table(table,repeatRows=1,colWidths=[90,90,100,100,65,65,65,65,55]));doc.build(items);return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=frete-certo.pdf'})
+        buf=io.BytesIO();style=getSampleStyleSheet();doc=SimpleDocTemplate(buf,pagesize=landscape(A4));items=[Paragraph('FRETE CERTO | Histórico',style['Title']),Spacer(1,12)];selected=[0,1,2,3,5,6,7,8,10];table=[[fields[i] for i in selected]]+[[Paragraph(escape(str(row[i] or '')),style['Normal']) for i in selected] for row in rows];items.append(Table(table,repeatRows=1,colWidths=[90,90,100,100,65,65,65,65,55]));doc.build(items);return Response(buf.getvalue(),media_type='application/pdf',headers={'Content-Disposition':'attachment; filename=frete-certo.pdf'})
     buf=io.StringIO();w=csv.writer(buf,delimiter=';');w.writerow(fields);w.writerows([[safe(v) for v in row] for row in rows]);return Response('\ufeff'+buf.getvalue(),media_type='text/csv',headers={'Content-Disposition':'attachment; filename=frete-certo.csv'})
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
 @app.get('/sw.js')
