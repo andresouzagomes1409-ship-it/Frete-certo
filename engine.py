@@ -46,10 +46,12 @@ def quick(a):
                    frete_base=base, adicionais=extras, frete_total=gross, receita_km=gross / total,
                    receita_km_carregado=divide(gross, loaded),
                    memoria=f'({loaded} + {empty} + {additional}) × {rate} + {extras}')
-    if a.get('densidade') and a.get('peso'):
-        weight = get(a, 'peso')
+    weight = get(a, 'peso') if a.get('peso') else ZERO
+    if weight:
+        quote['preco_ton'] = gross / weight
+    if weight and a.get('densidade'):
         volume = weight / get(a, 'densidade', positive=True)
-        quote.update(preco_ton=divide(gross, weight), preco_m3=divide(gross, volume), volume=volume)
+        quote.update(preco_m3=divide(gross, volume), volume=volume)
     return quote
 
 def depreciation(a):
