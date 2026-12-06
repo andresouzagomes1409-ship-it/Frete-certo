@@ -37,10 +37,20 @@ def legs(a):
     return loaded,empty,other,total
 
 def quick(a):
-    l,e,o,t=legs(a); rate=get(a,'preco_km',positive=True); w=get(a,'peso'); density=get(a,'densidade',positive=True)
-    extra=ZERO if a.get('despesas_inclusas') else get(a,'pedagio')+get(a,'extras')
-    base=t*rate; gross=base+extra; volume=w/density
-    return result(km_total=t,km_carregado=l,km_vazio=e+o,frete_base=base,adicionais=extra,frete_total=gross,preco_ton=divide(gross,w),preco_m3=divide(gross,volume),volume=volume,receita_km=gross/t,receita_km_carregado=divide(gross,l),memoria=f'({l} + {e} + {o}) × {rate} + {extra}')
+    loaded, empty, additional, total = legs(a)
+    rate = get(a, 'preco_km', positive=True)
+    extras = ZERO if a.get('despesas_inclusas') else get(a, 'pedagio') + get(a, 'extras')
+    base = total * rate
+    gross = base + extras
+    quote = result(km_total=total, km_carregado=loaded, km_vazio=empty + additional,
+                   frete_base=base, adicionais=extras, frete_total=gross, receita_km=gross / total,
+                   receita_km_carregado=divide(gross, loaded),
+                   memoria=f'({loaded} + {empty} + {additional}) × {rate} + {extras}')
+    if a.get('densidade') and a.get('peso'):
+        weight = get(a, 'peso')
+        volume = weight / get(a, 'densidade', positive=True)
+        quote.update(preco_ton=divide(gross, weight), preco_m3=divide(gross, volume), volume=volume)
+    return quote
 
 def depreciation(a):
     v=get(a,'valor');r=get(a,'residual');months=get(a,'meses',positive=True);km=get(a,'km_mensal',positive=True)
