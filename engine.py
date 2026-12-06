@@ -40,6 +40,10 @@ def quick(a):
     loaded, empty, additional, total = legs(a)
     rate = get(a, 'preco_km', positive=True)
     extras = ZERO if a.get('despesas_inclusas') else get(a, 'pedagio') + get(a, 'extras')
+    if a.get('express') == 1:
+        extras = get(a, 'extras')
+        if not a.get('pedagio_incluso'):
+            extras += get(a, 'pedagio')
     base = total * rate
     gross = base + extras
     quote = result(km_total=total, km_carregado=loaded, km_vazio=empty + additional,
@@ -49,6 +53,14 @@ def quick(a):
     weight = get(a, 'peso') if a.get('peso') else ZERO
     if weight:
         quote['preco_ton'] = gross / weight
+    if a.get('express') == 1:
+        if not weight:
+            raise CalcError('Informe o peso em toneladas.')
+        step = str(a.get('arredondar', '0.01'))
+        if step not in ('0.01', '0.5', '1', '5'):
+            raise CalcError('Arredondamento inválido.')
+        increment = D(step)
+        quote['comercial_ton'] = (gross / (weight * increment)).to_integral_value(rounding='ROUND_CEILING') * increment
     if weight and a.get('densidade'):
         volume = weight / get(a, 'densidade', positive=True)
         quote.update(preco_m3=divide(gross, volume), volume=volume)
