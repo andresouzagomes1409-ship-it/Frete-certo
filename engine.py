@@ -80,13 +80,19 @@ def tires(a):
     if total<0: raise CalcError('Custo líquido negativo.')
     return result(custo_ciclo=total,custo_km=total/km,memoria=f'({q} × ({p} + {r} × {rc} − {s}) + {x}) ÷ {km}')
 def conversion(a):
+    if 'densidade' not in a:
+        weight = get(a, 'peso', positive=True)
+        volume = get(a, 'volume', positive=True)
+        price_per_ton = get(a, 'preco_ton')
+        return result(preco_m3=weight * price_per_ton / volume,
+                      memoria=f'{weight} t × {price_per_ton} R$/t ÷ {volume} m³')
     d=get(a,'densidade',positive=True);w=get(a,'peso');v=get(a,'volume');p=get(a,'preco_ton')
     return result(volume_m3=w/d,peso_ton=v*d,preco_m3=p*d,memoria=f'Volume = peso ÷ {d}; peso = volume × {d}; preço/m³ = preço/t × {d}')
 def material(a):
-    d=get(a,'densidade',positive=True);w=get(a,'peso',positive=True);rows=[];total=ZERO
+    w=get(a,'peso',positive=True);rows=[];total=ZERO
     for k in ('material','frete','margem','extras'):
-        x=get(a,k);total+=x;rows.append(dict(item=k,preco_ton=x,preco_m3=x*d))
-    return result(preco_ton=total,preco_m3=total*d,volume=w/d,valor_total=w*total,composicao=rows,memoria=f'({" + ".join(str(x["preco_ton"]) for x in rows)}) × {w} t')
+        x=get(a,k);total+=x;rows.append(dict(item=k,preco_ton=x))
+    return result(preco_ton=total,valor_total=w*total,composicao=rows,memoria=f'({" + ".join(str(x["preco_ton"]) for x in rows)}) × {w} t')
 def volume(a):
     length=get(a,'comprimento',positive=True);width=get(a,'largura',positive=True);factor=D(100) if a.get('centimetros') else D(1)
     raw=a.get('profundidades',[])
@@ -94,7 +100,7 @@ def volume(a):
     depths=[n(x,'Profundidade')/factor for x in raw]
     if not depths: raise CalcError('Informe as profundidades.')
     length/=factor;width/=factor;avg=sum(depths)/len(depths);v=length*width*avg
-    return result(profundidade_media=avg,volume_m3=v,peso_estimado=v*get(a,'densidade'),densidade_aparente=divide(get(a,'peso_balanca'),v) if get(a,'peso_balanca') else None,valor_carga=v*get(a,'preco_m3'),memoria=f'{length} × {width} × {avg}; aproximação por seções de comprimento igual.')
+    return result(profundidade_media=avg,volume_m3=v,valor_carga=v*get(a,'preco_m3'),memoria=f'{length} × {width} × {avg}; aproximação por seções de comprimento igual.')
 
 def costs(a):
     km=get(a,'km_mensal',positive=True); diesel=get(a,'diesel');cl=get(a,'consumo_carregado',positive=True);ce=get(a,'consumo_vazio',positive=True);empty=pct(a,'vazio_pct');days=get(a,'dias',positive=True);trips=get(a,'viagens')
@@ -122,8 +128,13 @@ def costs(a):
     return result(custo_mensal=total,custo_economico_km=total/km,custo_caixa_km=(f*km+cash)/km,custo_recorrente_sem_diesel_km=recurring/km,custo_especifico_previsto_mensal=monthly_direct,custo_fixo_km=groups['fixo'],custo_variavel_km=groups['variável'],custo_administrativo_km=groups['administrativo'],custo_financeiro_km=groups['financeiro'],percentual_receita=p*100,equilibrio_km=price(total/km,p),minimo_km=price(total/km,p,minm),ideal_km=price(total/km,p,target),meta_mensal=price(total,p,target),composicao=rows,memoria='Custos mensais ÷ km; preço = custo ÷ (1 − percentuais − margem). Custos por viagem/diária exigem valor específico na análise.')
 
 def analysis(a):
-    l,e,o,t=legs(a);d=get(a,'diesel');cl=get(a,'consumo_carregado',positive=True);ce=get(a,'consumo_vazio',positive=True);fixed=get(a,'custo_recorrente_km');w=get(a,'peso');density=get(a,'densidade',positive=True);off=get(a,'oferta');basis=a.get('base','viagem')
-    units={'viagem':D(1),'tonelada':w,'m³':w/density,'km total':t,'km carregado':l}
+    l,e,o,t=legs(a);d=get(a,'diesel');cl=get(a,'consumo_carregado',positive=True);ce=get(a,'consumo_vazio',positive=True);fixed=get(a,'custo_recorrente_km');w=get(a,'peso');off=get(a,'oferta');basis=a.get('base','viagem')
+    units={'viagem':D(1),'tonelada':w,'km total':t,'km carregado':l}
+    if basis == 'm³':
+        if 'volume_medido' not in a and a.get('densidade'):
+            units[basis] = w / get(a,'densidade',positive=True)  # Saved offers from the previous form.
+        else:
+            units[basis] = get(a,'volume_medido',positive=True)
     if basis not in units or units[basis]<=0: raise CalcError('Base da oferta ou quantidade inválida.')
     revenue=off*units[basis];fuel_l=l/cl+(e+o)/ce;fuel=fuel_l*d;extra=get(a,'pedagio')+get(a,'extras');base=fixed*t+fuel+extra;p=pct(a,'tributos')+pct(a,'comissoes')+pct(a,'outros_pct');m=pct(a,'margem');minm=pct(a,'margem_minima');ideal=price(base,p,m);tax=revenue*p;cost=base+tax;profit=revenue-cost;margin=divide(profit*100,revenue)
     status='prejuízo' if profit<0 else ('meta atingida' if margin is not None and margin>=m*100 else 'abaixo da meta')
