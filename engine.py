@@ -39,11 +39,14 @@ def legs(a):
 def quick(a):
     loaded, empty, additional, total = legs(a)
     rate = get(a, 'preco_km', positive=True)
-    extras = ZERO if a.get('despesas_inclusas') else get(a, 'pedagio') + get(a, 'extras')
-    if a.get('express') == 1:
+    if a.get('pedagio_por_conta_do_contratante') is True:
+        extras = get(a, 'extras')
+    elif a.get('express') == 1:
         extras = get(a, 'extras')
         if not a.get('pedagio_incluso'):
             extras += get(a, 'pedagio')
+    else:
+        extras = ZERO if a.get('despesas_inclusas') else get(a, 'pedagio') + get(a, 'extras')
     base = total * rate
     gross = base + extras
     quote = result(km_total=total, km_carregado=loaded, km_vazio=empty + additional,
